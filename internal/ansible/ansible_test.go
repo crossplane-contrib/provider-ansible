@@ -145,6 +145,8 @@ func TestInit(t *testing.T) {
 		Spec: v1alpha1.AnsibleRunSpec{
 			ForProvider: v1alpha1.AnsibleRunParameters{
 				PlaybookInline: &fakePlaybook,
+				Tags:           []string{"install"},
+				SkipTags:       []string{"slow"},
 			},
 		},
 	}
@@ -157,7 +159,7 @@ func TestInit(t *testing.T) {
 
 	expectedRunner := &Runner{
 		Path:                  dir,
-		cmdFunc:               params.playbookCmdFunc(context.Background(), "playbook.yml", dir),
+		cmdFunc:               params.playbookCmdFunc(context.Background(), "playbook.yml", dir, run.Spec.ForProvider.Tags, run.Spec.ForProvider.SkipTags),
 		workDir:               dir,
 		AnsibleRunPolicy:      &RunPolicy{"ObserveAndDelete"},
 		artifactsHistoryLimit: 3,
@@ -186,6 +188,96 @@ func TestInit(t *testing.T) {
 	cmd := runner.cmdFunc(nil, false)
 	if cmd.String() != expectedCmd.String() {
 		t.Errorf("Unexpected Runner.cmdFunc output %q expected %q", expectedCmd.String(), cmd.String())
+	}
+}
+
+func TestBuildCmdline(t *testing.T) {
+	testCases := map[string]struct {
+		checkMode bool
+		tags      []string
+		skipTags  []string
+		want      string
+	}{
+		"NoOptions": {},
+		"CheckMode": {
+			checkMode: true,
+			want:      `\--check`,
+		},
+		"Tags": {
+			tags: []string{"install", "config"},
+			want: `\--tags install,config`,
+		},
+		"SkipTags": {
+			skipTags: []string{"slow"},
+			want:     `\--skip-tags slow`,
+		},
+		"AllOptions": {
+			checkMode: true,
+			tags:      []string{"install"},
+			skipTags:  []string{"slow", "backup"},
+			want:      `\--check --tags install --skip-tags slow,backup`,
+		},
+	}
+
+	for name, tc := range testCases {
+		t.Run(name, func(t *testing.T) {
+			got := buildCmdline(tc.checkMode, tc.tags, tc.skipTags)
+			if diff := cmp.Diff(tc.want, got); diff != "" {
+				t.Errorf("Unexpected cmdline -want, +got:\n%s\n", diff)
+			}
+		})
+	}
+}
+
+func TestCmdFuncTags(t *testing.T) {
+	testCases := map[string]struct {
+		tags      []string
+		skipTags  []string
+		checkMode bool
+		want      []string
+	}{
+		"NoTags": {
+			want: nil,
+		},
+		"CheckModeOnly": {
+			checkMode: true,
+			want:      []string{"--cmdline", `\--check`},
+		},
+		"TagsAndSkipTags": {
+			tags:     []string{"install", "config"},
+			skipTags: []string{"slow"},
+			want:     []string{"--cmdline", `\--tags install,config --skip-tags slow`},
+		},
+		"TagsWithCheckMode": {
+			tags:      []string{"install"},
+			checkMode: true,
+			want:      []string{"--cmdline", `\--check --tags install`},
+		},
+	}
+
+	for name, tc := range testCases {
+		t.Run(name, func(t *testing.T) {
+			playbookParams := Parameters{RunnerBinary: "fake-runner"}
+			playbookCmd := playbookParams.playbookCmdFunc(
+				context.Background(), "playbook.yml", "/work", tc.tags, tc.skipTags,
+			)(nil, tc.checkMode)
+			playbookWant := append([]string{"fake-runner", "run", "/work", "-p", "playbook.yml"}, tc.want...)
+			if diff := cmp.Diff(playbookWant, playbookCmd.Args); diff != "" {
+				t.Errorf("Unexpected playbook command -want, +got:\n%s\n", diff)
+			}
+
+			roleParams := Parameters{RunnerBinary: "fake-runner", WorkingDirPath: "/work"}
+			roleCmd := roleParams.roleCmdFunc(
+				context.Background(), "sample-role", "/roles", tc.tags, tc.skipTags,
+			)(nil, tc.checkMode)
+			roleWant := append([]string{
+				"fake-runner", "run", "/work", "--role", "sample-role",
+				"--roles-path", "/roles", "--project-dir", "/work",
+			}, tc.want...)
+			if diff := cmp.Diff(roleWant, roleCmd.Args); diff != "" {
+				t.Errorf("Unexpected role command -want, +got:\n%s\n", diff)
+			}
+		})
 	}
 }
 

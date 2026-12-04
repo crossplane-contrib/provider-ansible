@@ -55,6 +55,20 @@ type AnsibleRunParameters struct {
 	// +optional
 	Roles []Role `json:"roles"`
 
+	// Tags runs only the plays and tasks that have the specified tags.
+	// It is passed to ansible-playbook as the --tags option.
+	// +kubebuilder:validation:MaxItems=100
+	// +kubebuilder:validation:items:Pattern=`^[A-Za-z0-9_][A-Za-z0-9_.:@-]*$`
+	// +optional
+	Tags []string `json:"tags,omitempty"`
+
+	// SkipTags skips the plays and tasks that have the specified tags.
+	// It is passed to ansible-playbook as the --skip-tags option.
+	// +kubebuilder:validation:MaxItems=100
+	// +kubebuilder:validation:items:Pattern=`^[A-Za-z0-9_][A-Za-z0-9_.:@-]*$`
+	// +optional
+	SkipTags []string `json:"skipTags,omitempty"`
+
 	// Configuration variables.
 	// +kubebuilder:pruning:PreserveUnknownFields
 	// +optional

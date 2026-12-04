@@ -164,16 +164,40 @@ func withArtifactsHistoryLimit(limit int) runnerOption {
 
 type cmdFuncType func(behaviorVars map[string]string, checkMode bool) *exec.Cmd
 
+// buildCmdline returns the ansible-playbook options passed to ansible-runner
+// via a single --cmdline argument. ansible-runner does not merge multiple
+// --cmdline flags, so check mode and tag filters have to be combined here.
+func buildCmdline(checkMode bool, tags, skipTags []string) string {
+	options := make([]string, 0, 5)
+	if checkMode {
+		options = append(options, "--check")
+	}
+	if len(tags) > 0 {
+		options = append(options, "--tags", strings.Join(tags, ","))
+	}
+	if len(skipTags) > 0 {
+		options = append(options, "--skip-tags", strings.Join(skipTags, ","))
+	}
+	if len(options) == 0 {
+		return ""
+	}
+	// Prefix the value with a backslash so ansible-runner's argument parser
+	// does not mistake the first option for a flag of --cmdline itself.
+	// shlex drops the backslash before invoking ansible-playbook.
+	return "\\" + strings.Join(options, " ")
+}
+
 // playbookCmdFunc mimics https://github.com/operator-framework/operator-sdk/blob/707240f006ecfc0bc86e5c21f6874d302992d598/internal/ansible/runner/runner.go#L75-L90
-func (p Parameters) playbookCmdFunc(ctx context.Context, playbookName string, path string) cmdFuncType {
+func (p Parameters) playbookCmdFunc(ctx context.Context, playbookName string, path string, tags, skipTags []string) cmdFuncType {
 	return func(behaviorVars map[string]string, checkMode bool) *exec.Cmd {
 		cmdArgs := []string{"run", path}
 		cmdOptions := []string{
 			"-p", playbookName,
 		}
-		// enable check mode via cmdline https://github.com/ansible/ansible-runner/issues/580
-		if checkMode {
-			cmdOptions = append(cmdOptions, "--cmdline", "\\--check")
+		// enable check mode and tag filters via cmdline
+		// https://github.com/ansible/ansible-runner/issues/580
+		if cmdline := buildCmdline(checkMode, tags, skipTags); cmdline != "" {
+			cmdOptions = append(cmdOptions, "--cmdline", cmdline)
 		}
 		// gosec is disabled here because of G204. We should pay attention that user can't
 		// make command injection via command argument
@@ -193,7 +217,7 @@ func (p Parameters) playbookCmdFunc(ctx context.Context, playbookName string, pa
 }
 
 // roleCmdFunc mimics https://github.com/operator-framework/operator-sdk/blob/707240f006ecfc0bc86e5c21f6874d302992d598/internal/ansible/runner/runner.go#L92-L118
-func (p Parameters) roleCmdFunc(ctx context.Context, roleName string, path string) cmdFuncType {
+func (p Parameters) roleCmdFunc(ctx context.Context, roleName string, path string, tags, skipTags []string) cmdFuncType {
 	return func(behaviorVars map[string]string, checkMode bool) *exec.Cmd {
 		cmdArgs := []string{"run", p.WorkingDirPath}
 		cmdOptions := []string{
@@ -201,9 +225,10 @@ func (p Parameters) roleCmdFunc(ctx context.Context, roleName string, path strin
 			"--roles-path", path,
 			"--project-dir", p.WorkingDirPath,
 		}
-		// enable check mode via cmdline https://github.com/ansible/ansible-runner/issues/580
-		if checkMode {
-			cmdOptions = append(cmdOptions, "--cmdline", "\\--check")
+		// enable check mode and tag filters via cmdline
+		// https://github.com/ansible/ansible-runner/issues/580
+		if cmdline := buildCmdline(checkMode, tags, skipTags); cmdline != "" {
+			cmdOptions = append(cmdOptions, "--cmdline", cmdline)
 		}
 		// gosec is disabled here because of G204. We should pay attention that user can't
 		// make command injection via command argument
@@ -284,7 +309,7 @@ func (p Parameters) Init(ctx context.Context, cr *v1alpha1.AnsibleRun, behaviorV
 	case cr.Spec.ForProvider.PlaybookInline != nil:
 		// For inline mode playbook is stored in the predefined playbookYml file
 		path = p.WorkingDirPath
-		cmdFunc = p.playbookCmdFunc(ctx, runnerutil.PlaybookYml, path)
+		cmdFunc = p.playbookCmdFunc(ctx, runnerutil.PlaybookYml, path, cr.Spec.ForProvider.Tags, cr.Spec.ForProvider.SkipTags)
 	case len(cr.Spec.ForProvider.Roles) != 0:
 		var err error
 		path, err = selectRolePath(p, behaviorVars)
@@ -292,7 +317,7 @@ func (p Parameters) Init(ctx context.Context, cr *v1alpha1.AnsibleRun, behaviorV
 			return nil, err
 		}
 		// TODO support multiple roles execution
-		cmdFunc = p.roleCmdFunc(ctx, cr.Spec.ForProvider.Roles[0].Name, path)
+		cmdFunc = p.roleCmdFunc(ctx, cr.Spec.ForProvider.Roles[0].Name, path, cr.Spec.ForProvider.Tags, cr.Spec.ForProvider.SkipTags)
 	}
 
 	// init ansible env dir

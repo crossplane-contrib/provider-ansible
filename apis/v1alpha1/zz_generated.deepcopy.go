@@ -123,6 +123,16 @@ func (in *AnsibleRunParameters) DeepCopyInto(out *AnsibleRunParameters) {
 		*out = make([]Role, len(*in))
 		copy(*out, *in)
 	}
+	if in.Tags != nil {
+		in, out := &in.Tags, &out.Tags
+		*out = make([]string, len(*in))
+		copy(*out, *in)
+	}
+	if in.SkipTags != nil {
+		in, out := &in.SkipTags, &out.SkipTags
+		*out = make([]string, len(*in))
+		copy(*out, *in)
+	}
 	in.Vars.DeepCopyInto(&out.Vars)
 }
 

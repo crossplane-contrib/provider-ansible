@@ -1,0 +1,26 @@
+apiVersion: ansible.crossplane.io/v1alpha1
+kind: AnsibleRun
+metadata:
+  name: example-tags
+spec:
+  forProvider:
+    playbookInline: |
+      ---
+      - hosts: localhost
+        tasks:
+          - name: install
+            ansible.builtin.debug:
+              msg: You are running the 'install' task
+            tags: [install]
+          - name: upgrade
+            ansible.builtin.debug:
+              msg: You are running the 'upgrade' task
+            tags: [upgrade]
+          - name: backup
+            ansible.builtin.debug:
+              msg: You are running the 'backup' task
+            tags: [backup]
+    # Only run the install and upgrade tasks. The backup task is skipped even
+    # though it is part of the playbook.
+    tags: [install, upgrade]
+    skipTags: [backup]

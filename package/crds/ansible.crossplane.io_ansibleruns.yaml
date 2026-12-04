@@ -152,6 +152,24 @@ spec:
                       - src
                       type: object
                     type: array
+                  skipTags:
+                    description: |-
+                      SkipTags skips the plays and tasks that have the specified tags.
+                      It is passed to ansible-playbook as the --skip-tags option.
+                    items:
+                      pattern: ^[A-Za-z0-9_][A-Za-z0-9_.:@-]*$
+                      type: string
+                    maxItems: 100
+                    type: array
+                  tags:
+                    description: |-
+                      Tags runs only the plays and tasks that have the specified tags.
+                      It is passed to ansible-playbook as the --tags option.
+                    items:
+                      pattern: ^[A-Za-z0-9_][A-Za-z0-9_.:@-]*$
+                      type: string
+                    maxItems: 100
+                    type: array
                   vars:
                     description: Configuration variables.
                     type: object

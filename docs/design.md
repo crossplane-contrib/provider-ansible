@@ -122,6 +122,49 @@ ansible-galaxy role install sample_namespace.sample_role
 
 To retrieve Ansible contents from other places, please refer to [Requirements Declaration](#requirements-declaration).
 
+## Tag Filtering
+
+Ansible [tags](https://docs.ansible.com/ansible/latest/playbook_guide/playbooks_tags.html) allow running or skipping only a subset of plays and tasks. The `AnsibleRun` resource exposes them through two optional fields:
+
+- `spec.forProvider.tags` runs only the content with the listed tags (`ansible-playbook --tags`);
+- `spec.forProvider.skipTags` skips the content with the listed tags (`ansible-playbook --skip-tags`).
+
+Skip tags take precedence: a task matching both `tags` and `skipTags` is not executed.
+
+```yaml
+apiVersion: ansible.crossplane.io/v1alpha1
+kind: AnsibleRun
+metadata:
+  name: tags-example
+spec:
+  forProvider:
+    playbookInline: |
+      ---
+      - hosts: localhost
+        tasks:
+          - name: install
+            ansible.builtin.debug:
+              msg: installing
+            tags: [install]
+          - name: upgrade
+            ansible.builtin.debug:
+              msg: upgrading
+            tags: [upgrade]
+          - name: backup
+            ansible.builtin.debug:
+              msg: backing up
+            tags: [backup]
+    # Run the install and upgrade tasks, but never the backup task.
+    tags: [install, upgrade]
+    skipTags: [backup]
+  providerConfigRef:
+    name: provider-config-example
+```
+
+The filters are also honored by the `CheckWhenObserve` run policy: the check run and the subsequent apply run only evaluate the selected content.
+
+They apply to the delete run as well. When an `AnsibleRun` is deleted, the playbook receives `ansible_provider_meta.state: absent`, and the same `tags`/`skipTags` filters are used. This means cleanup tasks that do not match `tags`, or that match `skipTags`, are skipped, so make sure delete/cleanup tasks carry suitable tags.
+
 ## Requirements Declaration
 
 The Ansible provider supports to retrieve Ansible contents from different places including Ansible Galaxy, public or private Automation Hub, and GitHub repository. This can be configured by declaring `requirements` in `ProviderConfig` resource. The requirements definition will be wrapped as a `requirements.yml` file and stored in the working directory for the provider to consume.
@@ -575,5 +618,6 @@ The following list includes the major features that are discussed in this docume
 - ✅ Credentials
 - ✅ Requirements
 - ✅ Variables
+- ✅ Ansible Tags
 - ✅ Ansible Run Policy: ObserveAndDelete
 - ✅ Ansible Run Policy: CheckWhenObserve
